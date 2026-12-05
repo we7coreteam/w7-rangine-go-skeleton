@@ -1,26 +1,24 @@
-PROJECT_NAME=rangine
+PROJECT_NAME ?= rangine
+GO_BIN := bin
 
-GO_BASE=$(shell pwd)
-GO_BIN=$(GO_BASE)/bin
+.PHONY: build build-osx build-windows dev test clean help
+build:
+	CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -o $(GO_BIN)/$(PROJECT_NAME) .
 
-SOURCE_FILES=*.go
+build-osx:
+	CGO_ENABLED=1 GOOS=darwin go build -o $(GO_BIN)/$(PROJECT_NAME)_osx .
 
-build-osx: clean
-	go build -o ${GO_BIN}/${PROJECT_NAME}_osx ${SOURCE_FILES}
-build: clean
-	CGO_ENABLED=0 GOARCH=amd64 GOOS=linux go build -o ${GO_BIN}/${PROJECT_NAME} ${SOURCE_FILES}
-build-windows: clean
-	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o ${GO_BIN}/${PROJECT_NAME}.exe ${SOURCE_FILES}
+build-windows:
+	CGO_ENABLED=1 GOOS=windows go build -o $(GO_BIN)/$(PROJECT_NAME).exe .
 
-dev: clean
-	go run ${SOURCE_FILES} server:start
+dev:
+	go run . server:start
 
-test: clean
-	go run ${SOURCE_FILES} make:module --name=attach
+test:
+	go test ./...
 
 clean:
-	#go clean & rm -rf ${GO_BIN}/* & rm -rf ./output/*
+	go clean
 
 help:
-	@echo "make - 编译 Go 代码, 生成二进制文件"
-	@echo "make dev - 在开发模式下编译 Go 代码"
+	@echo "make build | build-osx | build-windows | dev | test | clean"

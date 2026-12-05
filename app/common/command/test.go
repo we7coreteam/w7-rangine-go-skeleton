@@ -3,7 +3,7 @@ package command
 import (
 	"github.com/gookit/color"
 	"github.com/spf13/cobra"
-	"github.com/we7coreteam/w7-rangine-go/src/console"
+	"github.com/we7coreteam/w7-rangine-go/v2/src/console"
 )
 
 type Test struct {
@@ -23,5 +23,6 @@ func (self Test) Configure(command *cobra.Command) {
 }
 
 func (test Test) Handle(cmd *cobra.Command, args []string) {
-	color.Infoln("home test")
+	name, _ := cmd.Flags().GetString("name")
+	color.Infoln("home", name)
 }

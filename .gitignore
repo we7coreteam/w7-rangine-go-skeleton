@@ -10,5 +10,5 @@ Dockerfile
 LICENSE
 tests/.phpunit.result.cache
 .phpunit.result.cache
-runtime/logs
-runtime/main
+/runtime/
+/bin/

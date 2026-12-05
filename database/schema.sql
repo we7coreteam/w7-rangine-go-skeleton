@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS ims_setting (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT,
+    value TEXT
+);

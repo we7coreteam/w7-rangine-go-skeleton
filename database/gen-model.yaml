@@ -1,7 +1,8 @@
+config:
+  tag_json_camel: lower
 relation:
-  - table: user
-    relate:
-      - table: user_profile
-        foreign_key: user_id
-        type: has_one
-  - table: user_profile
+  - table: ims_setting
+    column:
+      value:
+        type: SettingValueOption
+        serializer: json

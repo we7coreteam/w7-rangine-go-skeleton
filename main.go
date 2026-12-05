@@ -1,47 +1,102 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
+	"log"
+	"log/slog"
+	"os"
+	"path/filepath"
+
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
-	"github.com/we7coreteam/w7-rangine-go-skeleton/app/home"
-	app "github.com/we7coreteam/w7-rangine-go/src"
-	"github.com/we7coreteam/w7-rangine-go/src/http"
-	"github.com/we7coreteam/w7-rangine-go/src/http/middleware"
-	"io"
-	http2 "net/http"
+	"github.com/we7coreteam/w7-rangine-go-skeleton/app/common"
+	"github.com/we7coreteam/w7-rangine-go-skeleton/app/example"
+	"github.com/we7coreteam/w7-rangine-go-skeleton/common/dao"
+	"github.com/we7coreteam/w7-rangine-go-skeleton/common/entity"
+	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/facade"
+	"github.com/we7coreteam/w7-rangine-go/v2/pkg/support/server"
+	rangine "github.com/we7coreteam/w7-rangine-go/v2/src"
+	"github.com/we7coreteam/w7-rangine-go/v2/src/core/helper"
+	"github.com/we7coreteam/w7-rangine-go/v2/src/http"
+	"github.com/we7coreteam/w7-rangine-go/v2/src/http/middleware"
 )
 
 //go:embed config.yaml
 var ConfigFile []byte
 
-type provider struct {
-	ConfigDefault func(viper *viper.Viper)
-	EventDault    func()
+var Version = "0.1.0"
+var Release = "dev"
+
+func loadConfig(config *viper.Viper) {
+	config.SetConfigType("yaml")
+	if err := config.ReadConfig(bytes.NewReader(helper.ParseConfigContentEnv(ConfigFile))); err != nil {
+		log.Fatal(err)
+	}
+	if file := os.Getenv("RANGINE_CONFIG_FILE"); file != "" {
+		content, err := helper.ParseConfigFileEnv(file)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := config.MergeConfig(bytes.NewReader(content)); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	// Rangine's file logger prepends its own log directory to relative paths.
+	storage, err := filepath.Abs(config.GetString("system.storage.local.path"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.Setenv("SKELETON_ROOT_PATH", storage); err != nil {
+		log.Fatal(err)
+	}
+	if err := config.ReadConfig(bytes.NewReader(helper.ParseConfigContentEnv(ConfigFile))); err != nil {
+		log.Fatal(err)
+	}
+}
+
+type httpService struct{ server.Server }
+
+func (s httpService) Start() {
+	config := facade.GetConfig()
+	if err := os.MkdirAll(filepath.Dir(config.GetString("database.default.db_name")), 0750); err != nil {
+		log.Fatal(err)
+	}
+	db, err := facade.GetDbFactory().Channel("default")
+	if err != nil {
+		log.Fatal(err)
+	}
+	dao.SetDefault(db)
+	if config.GetString("app.env") == "release" {
+		if err := db.AutoMigrate(&entity.Setting{}); err != nil {
+			log.Fatalf("initialize ims_setting: %v", err)
+		}
+	}
+	slog.Info("starting skeleton", "version", Version, "release", Release, "storage", config.GetString("system.storage.local.path"))
+	s.Server.Start()
 }
 
 func main() {
-	app := app.NewApp(app.Option{
-		Name: "w7-rangine-go-skeleton",
+	if len(os.Args) == 1 {
+		os.Args = append(os.Args, "server:start")
+	}
+	app := rangine.NewApp(rangine.Option{
+		Name: "skeleton", Version: Version,
+		DefaultConfigLoader: loadConfig,
 	})
-
-	// 业务中需要使用 http server，这里需要先实例化
-	httpServer := new(http.Provider).Register(app.GetConfig(), app.GetConsole(), app.GetServerManager()).Export()
-	// 注册一些全局中间件，路由或是其它一些全局操作
-	httpServer.Use(middleware.GetPanicHandlerMiddleware())
-	httpServer.RegisterRouters(func(engine *gin.Engine) {
-		engine.GET("favicon.ico", func(context *gin.Context) {
-			response, _ := http2.Get("https://g.csdnimg.cn/static/logo/favicon32.ico")
-			defer response.Body.Close()
-			data, _ := io.ReadAll(response.Body)
-			context.Data(200, "image/x-icon", data)
-		})
-		engine.NoRoute(func(context *gin.Context) {
-			context.String(404, "404 Not Found")
-		})
+	config := app.GetConfig()
+	config.Set("app.version", Version)
+	config.Set("app.release", Release)
+	server := new(http.Provider).Register(config, app.GetConsole(), app.GetServerManager()).Export()
+	app.GetServerManager().RegisterServer(httpService{server})
+	server.Use(middleware.GetPanicHandlerMiddleware())
+	commonProvider := new(common.Provider)
+	commonProvider.RegisterCommands(app.GetConsole())
+	server.RegisterRouters(func(engine *gin.Engine) {
+		api := engine.Group("/api")
+		commonProvider.Register(engine, api)
+		new(example.Provider).Register(api)
 	})
-
-	// 注册业务 provider，此模块中需要使用 http server 和 console
-	new(home.Provider).Register(httpServer, app.GetConsole())
 	app.RunConsole()
 }
